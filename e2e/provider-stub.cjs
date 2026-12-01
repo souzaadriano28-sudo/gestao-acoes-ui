@@ -74,12 +74,16 @@ const server = http.createServer((request, response) => {
     }
     if (failBrapiAfterSuccesses !== null) failBrapiAfterSuccesses--;
     return controlled('brapi', response, url, scenario => json(response, 200, { results: [{
+      longName: 'Petroleo Brasileiro SA Pfd',
       regularMarketPrice: 20, currency: 'BRL', regularMarketTime: scenario === 'stale' ? Math.floor(Date.now() / 1000) - 172800 : Math.floor(Date.now() / 1000)
     }] }));
   }
-  if (url.pathname === '/twelvedata/price' && url.searchParams.get('symbol') === 'AAPL') {
+  if (request.method === 'GET' && url.pathname === '/twelvedata/quote' && url.searchParams.get('symbol') === 'AAPL') {
     return controlled('twelvedata', response, url, scenario => json(response, 200, {
-      price: 100, datetime: scenario === 'stale' ? new Date(Date.now() - 172_800_000).toISOString() : new Date().toISOString()
+      name: 'Apple Inc',
+      currency: 'USD',
+      close: '100.00',
+      datetime: new Date(Date.now() - (scenario === 'stale' ? 172_800_000 : 0)).toISOString().slice(0, 10)
     }));
   }
   if (url.pathname === '/brasilapi/cnpj/v1/11222333000181') {

@@ -29,10 +29,10 @@
               <p class="broker-name" [title]="position.brokerName">{{position.brokerName}}</p>
               <dl class="primary-metrics">
                 <div><dt>Quantidade</dt><dd>{{position.quantity}}</dd></div>
-                <div class="average-price"><dt>Preço médio</dt><dd><app-currency-value [metric]="position.averagePrice"/></dd><small>Inclui custos das compras</small></div>
-                <div><dt>Cotação atual</dt><dd><app-currency-value [metric]="position.currentQuote"/></dd><small class="quote-reference">@if (position.quoteProvenance.referenceAt) {<span>{{position.quoteProvenance.provider || 'Cotação'}} · <app-date-time-value [value]="position.quoteProvenance.referenceAt"/></span>} @else {<span>Referência indisponível</span>}</small></div>
+                <div class="average-price"><dt>Preço médio</dt><dd><app-currency-value [metric]="position.averagePrice"/><small>Inclui custos das compras</small></dd></div>
+                <div><dt>Cotação atual</dt><dd><app-currency-value [metric]="position.currentQuote"/><small class="quote-reference">@if (position.quoteProvenance.referenceAt) {<span>{{position.quoteProvenance.provider || 'Cotação'}} · <app-date-time-value [value]="position.quoteProvenance.referenceAt"/></span>} @else {<span>Referência indisponível</span>}</small></dd></div>
                 <div><dt>Valor atual</dt><dd><app-currency-value [metric]="position.marketValue"/></dd></div>
-                <div class="unrealized-result" [attr.data-result]="resultLabel(position)"><dt>Resultado não realizado</dt><dd><app-currency-value [metric]="position.unrealizedResult"/> · <app-percentage-value [metric]="position.unrealizedResultPercentage"/></dd><small>{{resultLabel(position)}}</small></div>
+                <div class="unrealized-result" [attr.data-result]="resultLabel(position)"><dt>Resultado não realizado</dt><dd><app-currency-value [metric]="position.unrealizedResult"/> · <app-percentage-value [metric]="position.unrealizedResultPercentage"/><small>{{resultLabel(position)}}</small></dd></div>
               </dl>
               <footer class="secondary-metrics"><div><span>Custo da posição</span><app-currency-value [metric]="position.cost"/></div><div><span>Resultado realizado</span><app-currency-value [metric]="position.realizedResult"/></div></footer>
             </article>

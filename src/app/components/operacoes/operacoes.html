@@ -9,8 +9,10 @@
   </div>
   <form [formGroup]="filters" class="filters-toolbar" (ngSubmit)="applyFilters()">
     <input class="form-control search" formControlName="ticker" placeholder="Buscar ticker">
-    <select class="form-control" formControlName="type"><option value="">Todos os tipos</option><option value="COMPRA">Compra</option><option value="VENDA">Venda</option></select>
-    <select class="form-control broker-filter" formControlName="brokerId"><option value="">Todas as corretoras</option>@for (broker of brokers; track broker.id) {<option [ngValue]="broker.id">{{broker.razaoSocial}}</option>}</select>
+    <label class="sr-only" for="operation-filter-type">Tipo de operação</label>
+    <select id="operation-filter-type" class="form-control" formControlName="type"><option value="">Todos os tipos</option><option value="COMPRA">Compra</option><option value="VENDA">Venda</option></select>
+    <label class="sr-only" for="operation-filter-broker">Corretora</label>
+    <select id="operation-filter-broker" class="form-control broker-filter" formControlName="brokerId"><option value="">Todas as corretoras</option>@for (broker of brokers; track broker.id) {<option [ngValue]="broker.id">{{broker.razaoSocial}}</option>}</select>
     <button class="button-primary">Filtrar</button>
     <button type="button" class="button-secondary" (click)="toggleFilters()">Mais filtros</button>
     @if (filtersExpanded) {
@@ -19,6 +21,9 @@
     }
   </form>
   <p class="message-slot" role="status">{{message}}</p>
+  @if (mustReconcile && !modalOpen) {
+    <button type="button" class="button-secondary" (click)="reconcile()" [disabled]="pending">Reconciliar sem reenviar</button>
+  }
   <app-async-region [state]="operationsFacade.state()" label="histórico" emptyTitle="Nenhuma operação encontrada">
     @if (history; as entries) {
       <div class="table-shell">
@@ -73,6 +78,10 @@
     <section class="operation-modal" role="dialog" aria-modal="true" [attr.aria-label]="editing ? 'Editar operação' : 'Adicionar operação'" (mousedown)="$event.stopPropagation()" (keydown)="onModalKeydown($event)">
       <header><h2>{{editing ? 'Editar operação' : 'Adicionar operação'}}</h2><button class="icon-button close" aria-label="Fechar" (click)="closeModal()">×</button></header>
       <p class="modal-error" role="alert" aria-live="assertive">{{modalError}}</p>
+      @if (modalMessage) { <p role="status">{{modalMessage}}</p> }
+      @if (mustReconcile) {
+        <button type="button" class="button-secondary" (click)="reconcile()" [disabled]="pending">Reconciliar sem reenviar</button>
+      }
       @if (!reviewing) {
         <form [formGroup]="form" (ngSubmit)="review()">
           <fieldset class="segmented"><label><input type="radio" formControlName="type" value="COMPRA"><span>Compra</span></label><label><input type="radio" formControlName="type" value="VENDA"><span>Venda</span></label></fieldset>
@@ -85,15 +94,15 @@
             <small class="quote-feedback">{{fieldValidation('unitPrice') || quoteInfo || 'Selecione um ativo para sugerir o preço.'}}</small>
           </div>
           <details class="cost-disclosure" [open]="costsExpanded || hasOptionalData"><summary>Custos e observação</summary><div><label>Corretagem<input class="form-control" formControlName="brokerage"></label><label>Taxas<input class="form-control" formControlName="fees"></label><label>Impostos<input class="form-control" formControlName="taxes"></label><label>Outros custos<input class="form-control" formControlName="otherCosts"></label><label class="full">Observação<input class="form-control" formControlName="note"></label></div></details>
-          <footer><button type="button" class="button-quiet" (click)="closeModal()">Cancelar</button><button class="button-primary">Revisar</button></footer>
+          <footer><button type="button" class="button-quiet" (click)="closeModal()">Cancelar</button><button type="submit" class="button-primary" [disabled]="pending || mustReconcile">Revisar</button></footer>
         </form>
       } @else {
         <div class="review">
           <header class="review-heading"><span class="operation-badge" [attr.data-type]="form.controls.type.value">{{form.controls.type.value === 'COMPRA' ? 'Compra' : 'Venda'}}</span><strong>{{selectedAsset?.ticker}}</strong><span>{{selectedBroker?.razaoSocial}}</span><time [attr.datetime]="form.controls.dateTime.value">{{operationDateTime(form.controls.dateTime.value)}}</time></header>
-          <section><h3>Dados da operação</h3><dl class="review-grid"><div><dt>Quantidade</dt><dd>{{form.controls.quantity.value}}</dd></div><div><dt>Preço negociado</dt><dd><app-currency-value [metric]="money(form.controls.unitPrice.value, preview?.moeda)"/></dd></div><div><dt>Valor bruto</dt><dd><app-currency-value [metric]="money(preview?.valorBruto, preview?.moeda)"/></dd></div><div><dt>Custos da operação</dt><dd><app-currency-value [metric]="money(preview?.custos, preview?.moeda)"/></dd></div><div><dt>Total</dt><dd><app-currency-value [metric]="money(preview?.valorTotal, preview?.moeda)"/></dd></div></dl></section>
+          <section><h3 id="operation-review-title" tabindex="-1">Dados da operação</h3><dl class="review-grid"><div><dt>Quantidade</dt><dd>{{form.controls.quantity.value}}</dd></div><div><dt>Preço negociado</dt><dd><app-currency-value [metric]="money(form.controls.unitPrice.value, preview?.moeda)"/></dd></div><div><dt>Valor bruto</dt><dd><app-currency-value [metric]="money(preview?.valorBruto, preview?.moeda)"/></dd></div><div><dt>Custos da operação</dt><dd><app-currency-value [metric]="money(preview?.custos, preview?.moeda)"/></dd></div><div><dt>Total</dt><dd><app-currency-value [metric]="money(preview?.valorTotal, preview?.moeda)"/></dd></div></dl></section>
           <section><h3>Impacto na posição</h3><div class="impact-grid"><div><h4>Antes</h4><dl><div><dt>Quantidade anterior</dt><dd>{{preview?.quantidadeAnterior}}</dd></div><div><dt>Preço médio anterior</dt><dd><app-currency-value [metric]="money(preview?.precoMedioAnterior, preview?.moeda)"/></dd></div><div><dt>Custo anterior</dt><dd><app-currency-value [metric]="money(preview?.custoAnterior, preview?.moeda)"/></dd></div></dl></div><div><h4>Depois</h4><dl><div><dt>Quantidade projetada</dt><dd>{{preview?.quantidadeProjetada}}</dd></div><div><dt>Preço médio projetado</dt><dd><app-currency-value [metric]="money(preview?.precoMedioProjetado, preview?.moeda)"/></dd></div><div><dt>Custo projetado</dt><dd><app-currency-value [metric]="money(preview?.custoProjetado, preview?.moeda)"/></dd></div></dl></div></div></section>
           @if (form.controls.type.value === 'VENDA') {<section class="realized-result"><h3>Resultado realizado nesta venda</h3><p><app-currency-value [metric]="money(preview?.resultadoRealizadoProjetado, preview?.moeda)"/> · {{(preview?.resultadoRealizadoProjetado ?? 0) >= 0 ? 'Ganho' : 'Perda'}}</p></section>}
-          <footer><button class="button-quiet" (click)="cancelReview()">Voltar e editar</button><button class="button-primary" (click)="confirm()">Confirmar registro</button></footer>
+          <footer><button class="button-quiet" (click)="cancelReview()">Voltar e editar</button><button class="button-primary" (click)="confirm()" [disabled]="pending || mustReconcile">Confirmar registro</button></footer>
         </div>
       }
     </section>

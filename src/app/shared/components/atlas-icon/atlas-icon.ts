@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
-export type AtlasIconName = 'dashboard' | 'portfolio' | 'assets' | 'brokers' | 'operations' | 'refresh' | 'plus';
+export type AtlasIconName = 'dashboard' | 'portfolio' | 'assets' | 'brokers' | 'operations' | 'users' | 'refresh' | 'plus';
 
 @Component({
   selector: 'app-atlas-icon',
@@ -12,6 +12,7 @@ export type AtlasIconName = 'dashboard' | 'portfolio' | 'assets' | 'brokers' | '
       @case ('assets') { <path d="M5 20V10M10 20V5M15 20v-7M20 20V3"/><path d="M3 20h19"/> }
       @case ('brokers') { <path d="M3 9l9-6 9 6M5 10v9M9 10v9M15 10v9M19 10v9M3 20h18"/><path d="M11 7h2"/> }
       @case ('operations') { <path d="M5 7h14M16 4l3 3-3 3M19 17H5M8 14l-3 3 3 3"/> }
+      @case ('users') { <circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M17 5a3 3 0 0 1 0 6M18 14a4 4 0 0 1 3 4v2"/> }
       @case ('refresh') { <path d="M20 11a8 8 0 1 0 1 5M20 4v7h-7"/> }
       @case ('plus') { <path d="M12 5v14M5 12h14"/> }
     }

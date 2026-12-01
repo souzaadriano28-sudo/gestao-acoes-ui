@@ -17,7 +17,7 @@
       <button class="submit" type="submit" [disabled]="pending() || preparing()">{{pending()?'Verificando acesso…':'Entrar com segurança'}}</button>
     </form>
     <p class="auth-action">Não tem uma conta? <a routerLink="/register">Criar conta</a></p>
-    <details class="security-details"><summary>Como protegemos este acesso</summary><div class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v10H5z"/></svg><span>A sessão usa cookie HttpOnly. Senha e autenticação não são armazenadas no navegador.</span></div><p class="meta">Sem recuperação por e-mail ou login social.</p></details>
+    <details class="security-details"><summary>Como protegemos este acesso</summary><div class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v10H5z"/></svg><span>O login usa cookie HttpOnly para a sessão de compatibilidade. O token de acesso fica nesta aba e a senha não é armazenada.</span></div><p class="meta">Sem recuperação por e-mail ou login social.</p></details>
     <div class="notice" role="note"><strong>Finalidade acadêmica</strong>Não executa ordens nem oferece recomendações.</div>
   </div></section>
 </main>

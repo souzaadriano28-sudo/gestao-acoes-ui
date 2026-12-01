@@ -8,11 +8,12 @@ import { NotFoundComponent } from '../../shared/pages/not-found/not-found';
 
 describe('ProtectedLayoutComponent', () => {
   const auth = { logout: vi.fn(() => of({ token: 'next', headerName: 'X-CSRF-TOKEN', parameterName: '_csrf' })) };
-  const store = { state: () => ({ status: 'authenticated', username: 'atlas' }), setAnonymous: vi.fn() };
+  const store = { state: vi.fn(), setAnonymous: vi.fn() };
 
   beforeEach(async () => {
     auth.logout.mockClear();
     store.setAnonymous.mockClear();
+    store.state.mockReturnValue({ status: 'authenticated', username: 'atlas', canOperate: true, canAdminister: false });
     await TestBed.configureTestingModule({
       imports: [ProtectedLayoutComponent],
       providers: [provideRouter([{ path: 'dashboard', component: NotFoundComponent }, { path: 'login', component: NotFoundComponent }]), { provide: AuthService, useValue: auth }, { provide: AuthStore, useValue: store }]
@@ -39,6 +40,15 @@ describe('ProtectedLayoutComponent', () => {
     const firstLink = root.querySelector('.side-navigation a') as HTMLAnchorElement;
     firstLink.focus();
     expect(document.activeElement).toBe(firstLink);
+  });
+
+  it('mostra apenas contas para ADMIN dedicado', () => {
+    store.state.mockReturnValue({ status: 'authenticated', username: 'atlas', canOperate: false, canAdminister: true });
+    const fixture = TestBed.createComponent(ProtectedLayoutComponent);
+    fixture.detectChanges();
+    const links = (fixture.nativeElement as HTMLElement).querySelectorAll('.side-navigation a');
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute('href')).toBe('/admin/usuarios');
   });
 
   it('mantém logout delegado ao serviço e limpa o estado autenticado', () => {

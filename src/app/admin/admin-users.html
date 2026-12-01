@@ -1,0 +1,45 @@
+<section class="accounts" aria-labelledby="accounts-heading">
+  <header class="panel-heading">
+    <div>
+      <h1 id="accounts-heading">Contas</h1>
+      <p>Gerencie o acesso à carteira e à administração.</p>
+    </div>
+    <button type="button" class="button-secondary" (click)="load()" [disabled]="loading() || saving() !== null">
+      Atualizar lista
+    </button>
+  </header>
+
+  @if (error()) { <p class="feedback" role="alert">{{ error() }}</p> }
+  @if (loading()) { <p role="status">Carregando contas…</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+
+  @if (loaded()) {
+    <ul class="account-list" aria-label="Contas cadastradas">
+      @for (user of users(); track user.id) {
+        <li class="panel account-row">
+          <div class="account-name">
+            <h2>{{ user.username }}</h2>
+            <p>{{ user.enabled ? 'Ativa' : 'Desativada' }}</p>
+          </div>
+          <fieldset [disabled]="saving() !== null || loading()">
+            <legend>Papéis de {{ user.username }}</legend>
+            @for (role of roles; track role) {
+              <label><input #checkbox type="checkbox" [checked]="selectedRoles(user).includes(role)"
+                (change)="selectRole(user, role, checkbox.checked)" /> {{ role }}</label>
+            }
+          </fieldset>
+          <div class="account-actions">
+            <button type="button" class="button-primary" [disabled]="!rolesChanged(user) || saving() !== null || loading()"
+              (click)="saveRoles(user)" [attr.aria-label]="'Salvar papéis de ' + user.username">Salvar papéis</button>
+            <button type="button" class="button-secondary" [disabled]="saving() !== null || loading()"
+              [attr.aria-label]="(user.enabled ? 'Desativar ' : 'Ativar ') + user.username"
+              (click)="toggleEnabled(user)">{{ user.enabled ? 'Desativar' : 'Ativar' }}</button>
+          </div>
+          @if (saving() === user.id) { <span role="status">Salvando…</span> }
+        </li>
+      } @empty {
+        <li>Nenhuma conta cadastrada.</li>
+      }
+    </ul>
+  }
+</section>
