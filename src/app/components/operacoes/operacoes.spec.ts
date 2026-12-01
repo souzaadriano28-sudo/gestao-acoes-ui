@@ -254,8 +254,22 @@ describe('OperacoesComponent', () => {
     expect(component.reviewing).toBe(false);
     expect(component.form.controls.quantity.value).toBe(2);
     expect(component.form.controls.unitPrice.value).toBe('12.50');
-    expect(modal.querySelector('[role="alert"]')?.textContent).toContain('O servidor não confirmou nem recusou o registro.');
+    expect(modal.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível concluir a prévia.');
+    expect(component.mustReconcile).toBe(false);
     expect(reviewButton.disabled).toBe(false);
+    http.expectNone('/api/operacoes/previa');
+    http.expectNone('/api/operacoes');
+
+    reviewButton.click();
+    const retry = http.expectOne('/api/operacoes/previa');
+    expect(retry.request.body).toMatchObject({ tipo: 'VENDA', quantidade: 2 });
+    retry.flush(preview());
+    fixture.detectChanges();
+
+    expect(component.modalError).toBe('');
+    expect(component.reviewing).toBe(true);
+    expect(component.preview).toEqual(preview());
+    http.expectNone('/api/operacoes');
   });
 
   it('ignora uma resposta de prévia emitida depois do timeout', async () => {
@@ -324,6 +338,44 @@ describe('OperacoesComponent', () => {
     expect(component.pending).toBe(false);
     expect(component.reviewing).toBe(true);
     expect(component.preview).toEqual(preview());
+  });
+
+  it('bloqueia novo envio após timeout do registro até reconciliar as leituras', async () => {
+    vi.useFakeTimers();
+    start();
+    const component = fixture.componentInstance;
+    fillModalForPreview();
+    component.review();
+    http.expectOne('/api/operacoes/previa').flush(preview());
+    component.confirm();
+    http.expectOne(request => request.method === 'POST' && request.url === '/api/operacoes');
+
+    await vi.advanceTimersByTimeAsync(12_000);
+    fixture.detectChanges();
+
+    const modal = (fixture.nativeElement as HTMLElement).querySelector('.operation-modal') as HTMLElement;
+    const buttons = Array.from(modal.querySelectorAll('button'));
+    const confirmButton = buttons.find(button => button.textContent?.trim() === 'Confirmar registro');
+    const reconcileButton = buttons.find(button => button.textContent?.trim() === 'Reconciliar sem reenviar');
+    expect(component.mustReconcile).toBe(true);
+    expect(modal.querySelector('[role="alert"]')?.textContent).toContain('O servidor não confirmou nem recusou o registro.');
+    expect(confirmButton?.disabled).toBe(true);
+    expect(reconcileButton?.disabled).toBe(false);
+    component.confirm();
+    component.review();
+    http.expectNone(request => request.method === 'POST');
+
+    reconcileButton!.click();
+    http.expectOne('/api/carteira/dashboard').flush({});
+    http.expectOne(request => request.url === '/api/carteira/posicoes/detalhadas')
+      .flush({ items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+    http.expectOne(request => request.method === 'GET' && request.url === '/api/operacoes').flush([operation()]);
+    fixture.detectChanges();
+
+    expect(component.mustReconcile).toBe(false);
+    expect(component.reviewing).toBe(false);
+    expect(modal.querySelector('[role="status"]')?.textContent).toContain('Leituras reconciliadas');
+    http.expectNone(request => request.method === 'POST');
   });
 
   it('mantém a revisão no modal quando a confirmação é rejeitada', () => {

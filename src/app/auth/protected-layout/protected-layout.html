@@ -1,34 +1,38 @@
 <a class="skip-link" href="#conteudo" (click)="skipToContent($event)">Pular para o conteúdo</a>
 <div class="app-shell">
   <aside class="rail" aria-label="Atlas Carteira">
-    <a class="brand" routerLink="/dashboard" aria-label="Atlas Carteira — Visão geral">
+    <a class="brand" [routerLink]="home()" aria-label="Atlas Carteira">
       <span class="brand-mark" aria-hidden="true"><i></i></span>
       <span class="brand-copy"><strong>Atlas</strong><small>Carteira</small></span>
     </a>
     <nav class="side-navigation" aria-label="Navegação principal">
-      <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="dashboard" /><b>Visão geral</b></a>
-      <a routerLink="/carteira" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="portfolio" /><b>Carteira</b></a>
-      <a routerLink="/acoes" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="assets" /><b>Ações</b></a>
-      <a routerLink="/corretoras" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="brokers" /><b>Corretoras</b></a>
-      <a routerLink="/operacoes" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="operations" /><b>Operações</b></a>
+      @for (link of links(); track link.path) {
+        <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <app-atlas-icon [name]="link.icon" /><b>{{ link.name }}</b>
+        </a>
+      }
     </nav>
   </aside>
 
   <div class="workspace">
     <header class="topbar">
-      <a class="mobile-brand" routerLink="/dashboard"><span class="brand-mark" aria-hidden="true"><i></i></span><strong>Atlas</strong></a>
+      <a class="mobile-brand" [routerLink]="home()"><span class="brand-mark" aria-hidden="true"><i></i></span><strong>Atlas</strong></a>
       <div class="protected-context"><span class="context">Área protegida</span><strong>Atlas Carteira</strong></div>
       <div class="account"><span>{{ store.state().username }}</span><button type="button" (click)="logout()" [disabled]="loggingOut" [attr.aria-busy]="loggingOut">{{ loggingOut ? 'Saindo…' : 'Sair' }}</button></div>
     </header>
-    <main #content id="conteudo" tabindex="-1"><router-outlet /></main>
+    <main #content id="conteudo" tabindex="-1">
+      @if (store.state().status === 'authenticated') {
+        <router-outlet />
+      }
+    </main>
     <footer class="academic-disclaimer">Dados e cotações para acompanhamento da carteira; nenhuma ordem é enviada ao mercado.</footer>
   </div>
 
-  <nav class="mobile-navigation" aria-label="Navegação principal móvel">
-    <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="dashboard" /><b>Visão geral</b></a>
-    <a routerLink="/carteira" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="portfolio" /><b>Carteira</b></a>
-    <a routerLink="/acoes" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="assets" /><b>Ações</b></a>
-    <a routerLink="/corretoras" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="brokers" /><b>Corretoras</b></a>
-    <a routerLink="/operacoes" routerLinkActive="active" ariaCurrentWhenActive="page"><app-atlas-icon name="operations" /><b>Operações</b></a>
+  <nav class="mobile-navigation" aria-label="Navegação principal móvel" [style.--nav-items]="links().length || 1">
+    @for (link of links(); track link.path) {
+      <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <app-atlas-icon [name]="link.icon" /><b>{{ link.name }}</b>
+      </a>
+    }
   </nav>
 </div>

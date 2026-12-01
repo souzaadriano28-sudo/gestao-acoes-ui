@@ -28,7 +28,7 @@ export class OperacoesComponent implements OnInit, OnDestroy {
   readonly filters = new FormGroup({ type: new FormControl<OperationType | ''>('', { nonNullable: true }), ticker: new FormControl('', { nonNullable: true }), brokerId: new FormControl<number | ''>('', { nonNullable: true }), from: new FormControl('', { nonNullable: true }), to: new FormControl('', { nonNullable: true }) });
   assets: Acao[] = []; brokers: Corretora[] = []; choicesLoading = true; choicesError = '';
   reviewing = false; pending = false; mustReconcile = false; filtersExpanded = false; costsExpanded = false; modalOpen = false; detailId?: number; editing?: OperationDTO; deleteConfirmationId?: number; pendingRowId?: number; rowErrors: Record<number, string> = {}; quoteInfo = ''; quoteTimeoutMs = 12_000; private quotedAssetId?: number; private priceDirty = false; private quoteRevision = 0; private modalOrigin?: HTMLElement;
-  outcome: OperationOutcome = 'idle'; message = ''; modalError = ''; fieldErrors: Record<string, string> = {}; preview?: OperationPreviewDTO;
+  outcome: OperationOutcome = 'idle'; message = ''; modalError = ''; modalMessage = ''; fieldErrors: Record<string, string> = {}; preview?: OperationPreviewDTO;
   private submissionKey = ''; private positions: { assetId: number; brokerId: number; quantity: number }[] = []; private previewRevision = 0; private previewRequestActive = false; private readonly formChanges: Subscription;
 
   constructor(private readonly portfolio: PortfolioReadService, private readonly operations: OperacaoService, private readonly assetsService: AcaoService, private readonly brokersService: CorretoraService, private readonly changeDetector: ChangeDetectorRef) {
@@ -74,11 +74,12 @@ export class OperacoesComponent implements OnInit, OnDestroy {
   }
   cancelEdit(): void { if (this.pending) return; this.editing = undefined; this.preview = undefined; this.reviewing = false; this.previewRevision++; this.quoteRevision++; this.quotedAssetId = undefined; this.priceDirty = false; this.clearOutcome(); this.form.reset(newOperationForm()); this.changeDetector.markForCheck(); }
   review(): void {
+    if (this.pending || this.mustReconcile) return;
     this.clearOutcome(); this.modalError = ''; this.form.markAllAsTouched(); if (this.form.invalid || !this.selectedAsset || !this.selectedBroker) { this.modalError = 'Revise os campos destacados antes de continuar.'; return; }
     if (!this.editing) this.submissionKey = crypto.randomUUID(); this.pending = true; this.previewRequestActive = true; const revision = ++this.previewRevision; const call = this.editing ? this.operations.previewUpdate(this.editing.id, this.payload()) : this.operations.preview(this.payload());
-    call.pipe(timeout({ first: 12_000 }), finalize(() => { this.previewRequestActive = false; this.pending = false; this.changeDetector.markForCheck(); })).subscribe({ next: value => { if (revision !== this.previewRevision) return; this.preview = value; this.reviewing = true; this.changeDetector.markForCheck(); }, error: error => { if (revision === this.previewRevision) this.handleMutationError(error, 'preview'); } });
+    call.pipe(timeout({ first: 12_000 }), finalize(() => { this.previewRequestActive = false; this.pending = false; this.changeDetector.markForCheck(); })).subscribe({ next: value => { if (revision !== this.previewRevision) return; this.preview = value; this.reviewing = true; this.changeDetector.markForCheck(); this.focusModal('#operation-review-title'); }, error: error => { if (revision === this.previewRevision) this.handleMutationError(error, 'preview'); } });
   }
-  cancelReview(): void { if (!this.pending) { this.previewRevision++; this.preview = undefined; this.reviewing = false; this.changeDetector.markForCheck(); } }
+  cancelReview(): void { if (!this.pending) { this.previewRevision++; this.preview = undefined; this.reviewing = false; this.changeDetector.markForCheck(); this.focusModal('button[type="submit"]'); } }
   confirm(): void {
     if (this.pending || this.mustReconcile || !this.reviewing || this.form.invalid || !this.selectedAsset || !this.selectedBroker?.id) return;
     this.pending = true; this.form.disable({ emitEvent: false }); this.clearOutcome(); this.modalError = ''; const request = this.editing ? this.operations.update(this.editing.id, this.payload()) : this.operations.create(this.payload());
@@ -91,7 +92,35 @@ export class OperacoesComponent implements OnInit, OnDestroy {
     this.pendingRowId = id; delete this.rowErrors[id]; const token = ++this.previewRevision;
     this.operations.delete(id).pipe(timeout({ first: 12_000 }), finalize(() => { if (this.pendingRowId === id) { this.pendingRowId = undefined; this.changeDetector.markForCheck(); } })).subscribe({ next: () => { if (token !== this.previewRevision) return; const existing = this.history ?? []; this.operationsFacade.apply(existing.filter(item => item.id !== id), entries => entries.length === 0); this.deleteConfirmationId = undefined; this.loadPositions(); this.changeDetector.markForCheck(); }, error: error => { if (token !== this.previewRevision) return; this.rowErrors[id] = parseApiError(error).message; this.deleteConfirmationId = undefined; this.changeDetector.markForCheck(); } });
   }
-  reconcile(): void { this.message = 'Reconciliando posições e histórico antes de permitir nova tentativa…'; forkJoin({ dashboard: this.portfolio.dashboard(), positions: this.portfolio.detailedPositions({ page: 0, size: 100 }), operations: this.operations.list(this.currentOperationQuery()) }).subscribe({ next: value => { this.positions = value.positions.items.map(item => ({ assetId: item.assetId, brokerId: item.brokerId, quantity: item.quantity })); this.operationsFacade.apply(value.operations, entries => entries.length === 0); this.mustReconcile = false; this.reviewing = false; this.outcome = 'success'; this.message = 'Leituras reconciliadas com o backend. Revise os campos antes de qualquer novo envio.'; this.changeDetector.markForCheck(); }, error: () => { this.outcome = 'refresh-failed'; this.message = 'Ainda não foi possível reconciliar as leituras. Nenhuma operação foi reenviada.'; this.changeDetector.markForCheck(); } }); }
+  reconcile(): void {
+    if (!this.mustReconcile || this.pending) return;
+    this.pending = true;
+    this.modalError = '';
+    this.setReconciliationMessage('Reconciliando posições e histórico antes de permitir nova tentativa…');
+    forkJoin({
+      dashboard: this.portfolio.dashboard(),
+      positions: this.portfolio.detailedPositions({ page: 0, size: 100 }),
+      operations: this.operations.list(this.currentOperationQuery())
+    }).pipe(finalize(() => { this.pending = false; this.changeDetector.markForCheck(); })).subscribe({
+      next: value => {
+        this.positions = value.positions.items.map(item => ({ assetId: item.assetId, brokerId: item.brokerId, quantity: item.quantity }));
+        this.operationsFacade.apply(value.operations, entries => entries.length === 0);
+        this.mustReconcile = false;
+        this.reviewing = false;
+        this.outcome = 'success';
+        this.setReconciliationMessage('Leituras reconciliadas com o backend. Revise os campos antes de qualquer novo envio.');
+      },
+      error: () => {
+        this.outcome = 'refresh-failed';
+        this.setReconciliationMessage('Ainda não foi possível reconciliar as leituras. Nenhuma operação foi reenviada.');
+      }
+    });
+  }
+
+  private setReconciliationMessage(message: string): void {
+    if (this.modalOpen) this.modalMessage = message;
+    else this.message = message;
+  }
 
   private refreshAfterConfirmation(): void { forkJoin({ dashboard: this.portfolio.dashboard(), positions: this.portfolio.detailedPositions({ page: 0, size: 100 }), operations: this.operations.list(this.currentOperationQuery()) }).subscribe({ next: value => { this.positions = value.positions.items.map(item => ({ assetId: item.assetId, brokerId: item.brokerId, quantity: item.quantity })); this.operationsFacade.apply(value.operations, entries => entries.length === 0); this.message = 'Registro histórico concluído e leituras confirmadas pelo backend.'; this.resetNewForm(); this.changeDetector.markForCheck(); }, error: () => { this.outcome = 'refresh-failed'; this.mustReconcile = true; this.message = 'O registro foi confirmado, mas as leituras não puderam ser atualizadas. Reconcilie os dados; a operação não será reenviada.'; this.changeDetector.markForCheck(); } }); }
   private loadQuote(asset: Acao, revision: number): void { this.quoteInfo = 'Consultando cotação…'; this.changeDetector.markForCheck(); this.assetsService.consultar(asset.ticker, asset.mercado).pipe(timeout({ first: this.quoteTimeoutMs })).subscribe({ next: quote => { if (revision !== this.quoteRevision || this.editing || this.selectedAsset?.id !== asset.id) return; if (!this.priceDirty && this.form.controls.unitPrice.pristine && quote.cotacaoAtual !== undefined && quote.cotacaoAtual !== null) this.form.controls.unitPrice.setValue(this.quotePrice(quote.cotacaoAtual)); this.quoteInfo = quote.quoteProvider ? `${this.quoteLabel(quote.quoteProvider, quote.quoteReferenceAt)} · Ajuste para o preço negociado.` : 'Cotação sugerida. Ajuste para o preço negociado.'; this.changeDetector.markForCheck(); }, error: () => { if (revision !== this.quoteRevision || this.editing || this.selectedAsset?.id !== asset.id) return; this.quoteInfo = 'Cotação indisponível. Informe o preço negociado.'; this.changeDetector.markForCheck(); } }); }
@@ -99,11 +128,40 @@ export class OperacoesComponent implements OnInit, OnDestroy {
   private quoteLabel(provider: string, referenceAt?: string | null): string { if (!referenceAt) return provider; const reference = new Date(referenceAt); if (Number.isNaN(reference.getTime())) return provider; return `${provider} · ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo', timeZoneName: 'short' }).format(reference).replace(',', '')}`; }
   private replaceHistory(updated: OperationDTO): void { const existing = this.history ?? []; this.operationsFacade.apply(existing.map(item => item.id === updated.id ? updated : item), entries => entries.length === 0); }
   private resetNewForm(): void { this.quoteRevision++; this.quotedAssetId = undefined; this.priceDirty = false; this.form.reset(newOperationForm()); }
-  private handleMutationError(error: unknown, context: 'preview' | 'confirmation'): void { const parsed = parseApiError(error); this.fieldErrors = parsed.fields; if (context === 'preview') this.reviewing = false; const body = error instanceof HttpErrorResponse && error.error && typeof error.error === 'object' ? error.error as { code?: string; message?: string } : undefined; const insufficientPosition = body?.code === 'INSUFFICIENT_POSITION' || body?.message === 'A operação produz posição negativa na ordem cronológica.'; let message = insufficientPosition ? 'Você não possui ações suficientes nessa corretora.' : parsed.message; if (parsed.unknownOutcome || error instanceof TimeoutError) { this.outcome = 'unknown'; this.mustReconcile = true; message = 'O servidor não confirmou nem recusou o registro. Reconcilie as leituras antes de tentar novamente.'; } else if (error instanceof HttpErrorResponse && error.status === 409) { this.outcome = 'conflict'; this.mustReconcile = true; message = 'Outra operação alterou os dados ao mesmo tempo. Recarregue as leituras antes de tentar novamente.'; } else this.outcome = 'refused'; if (this.modalOpen) { this.modalError = message; return; } this.message = message; }
+  private handleMutationError(error: unknown, context: 'preview' | 'confirmation'): void {
+    const parsed = parseApiError(error);
+    this.fieldErrors = parsed.fields;
+    const body = error instanceof HttpErrorResponse && error.error && typeof error.error === 'object'
+      ? error.error as { code?: string; message?: string }
+      : undefined;
+    const insufficientPosition = body?.code === 'INSUFFICIENT_POSITION'
+      || body?.message === 'A operação produz posição negativa na ordem cronológica.';
+    const unknownOutcome = parsed.unknownOutcome || error instanceof TimeoutError;
+    let message = insufficientPosition ? 'Você não possui ações suficientes nessa corretora.' : parsed.message;
+
+    if (context === 'preview') {
+      this.reviewing = false;
+      this.outcome = 'refused';
+      if (unknownOutcome) message = 'Não foi possível concluir a prévia. Tente revisar novamente.';
+    } else if (unknownOutcome) {
+      this.outcome = 'unknown';
+      this.mustReconcile = true;
+      message = 'O servidor não confirmou nem recusou o registro. Reconcilie as leituras antes de tentar novamente.';
+    } else if (error instanceof HttpErrorResponse && error.status === 409) {
+      this.outcome = 'conflict';
+      this.mustReconcile = true;
+      message = 'Outra operação alterou os dados ao mesmo tempo. Recarregue as leituras antes de tentar novamente.';
+    } else {
+      this.outcome = 'refused';
+    }
+
+    if (this.modalOpen) this.modalError = message;
+    else this.message = message;
+  }
   private currentOperationQuery(): OperationHistoryQuery { const raw = this.filters.getRawValue(); const query: OperationHistoryQuery = {}; if (raw.type) query.tipo = raw.type; if (raw.ticker.trim()) query.ticker = raw.ticker.trim().toLocaleUpperCase('pt-BR'); if (raw.brokerId) query.corretoraId = raw.brokerId; if (raw.from) query.de = `${raw.from}T00:00:00`; if (raw.to) query.ate = `${raw.to}T23:59:59`; return query; }
   private payload(): OperationRequestDTO { const a = this.selectedAsset!; return { tipo: this.form.controls.type.value, ativoId: a.id!, corretoraId: this.selectedBroker!.id!, dataHora: this.form.controls.dateTime.value, quantidade: this.form.controls.quantity.value!, moeda: a.moeda!, precoUnitario: decimalPayload(this.form.controls.unitPrice.value), corretagem: decimalPayload(this.form.controls.brokerage.value), taxas: decimalPayload(this.form.controls.fees.value), impostos: decimalPayload(this.form.controls.taxes.value), outrosCustos: decimalPayload(this.form.controls.otherCosts.value), observacao: this.form.controls.note.value || undefined, idempotencyKey: this.editing ? undefined : this.submissionKey }; }
-  private clearOutcome(): void { this.outcome = 'idle'; this.message = ''; this.fieldErrors = {}; }
-  private focusModal(): void { setTimeout(() => document.querySelector<HTMLElement>('.operation-modal [autofocus]')?.focus()); }
+  private clearOutcome(): void { this.outcome = 'idle'; this.message = ''; this.modalMessage = ''; this.fieldErrors = {}; }
+  private focusModal(selector = '[autofocus]'): void { setTimeout(() => document.querySelector<HTMLElement>(`.operation-modal ${selector}`)?.focus()); }
 }
 
 function decimalInput(positive: boolean): ValidatorFn { return (control: AbstractControl<string | number>): ValidationErrors | null => { const value = String(control.value).trim(); if (!value) return positive ? { required: true } : null; if (!/^\d+(?:[.,]\d+)?$/.test(value)) return { decimal: true }; return positive && isZeroDecimal(value) ? { positive: true } : null; }; }

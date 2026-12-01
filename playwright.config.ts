@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const containerized = process.env['E2E_CONTAINERIZED'] === 'true';
 const uiPort = process.env['E2E_UI_PORT'] ?? '4300';
@@ -38,11 +38,12 @@ export default defineConfig({
     },
     ...(!containerized ? [{
       command: 'mvn.cmd -q -f ..\\gestao-acoes-spring\\pom.xml -Dspring-boot.run.main-class=com.trabalho.gestao_acoes.e2e.E2eTestLauncher spring-boot:test-run',
-      url: `http://localhost:${backendPort}/acoes`,
+      url: `http://localhost:${backendPort}/actuator/health/readiness`,
       timeout: 120_000,
       reuseExistingServer: false,
       env: {
         SPRING_PROFILES_ACTIVE: 'test',
+        AUTH_JWT_SECRET_BASE64: randomBytes(32).toString('base64'),
         SERVER_PORT: backendPort,
         APP_CORS_ALLOWED_ORIGIN: `http://127.0.0.1:${uiPort}`,
         INTEGRATIONS_BRAPI_URL: `http://127.0.0.1:${providerPort}/brapi/api`,

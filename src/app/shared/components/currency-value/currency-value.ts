@@ -6,7 +6,7 @@ import { formatMoney } from '../../formatters/value-formatters';
   selector: 'app-currency-value',
   standalone: true,
   template: '<span [class.unavailable]="!formatted.available" [attr.aria-label]="formatted.accessibleText">{{ formatted.text }}</span>',
-  styles: [':host{font-variant-numeric:tabular-nums}.unavailable{color:var(--color-text-muted);font-style:italic}'],
+  styles: [':host{font-variant-numeric:tabular-nums}.unavailable{color:var(--unavailable-currency-color,var(--color-text-muted));font-style:italic}'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CurrencyValueComponent {
