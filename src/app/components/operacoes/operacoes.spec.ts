@@ -170,6 +170,39 @@ describe('OperacoesComponent', () => {
     expect(text).toContain('Resultado realizado nesta venda'); expect(text).toContain('Ganho');
   });
 
+  it.each([
+    { tipo: 'VENDA', precoDigitado: '41,87', quantidadeProjetada: 1, custoProjetado: 29.5, resultado: 12.37 },
+    { tipo: 'COMPRA', precoDigitado: '41.87', quantidadeProjetada: 3, custoProjetado: 100.87, resultado: 0 }
+  ] as const)('mostra o preço negociado na prévia de $tipo', ({ tipo, precoDigitado, quantidadeProjetada, custoProjetado, resultado }) => {
+    start();
+    const component = fixture.componentInstance;
+    fillModalForPreview(tipo);
+    component.form.controls.quantity.setValue(1);
+    fixture.detectChanges();
+
+    const modal = (fixture.nativeElement as HTMLElement).querySelector('.operation-modal')!;
+    const priceInput = modal.querySelector<HTMLInputElement>('input[formControlName="unitPrice"]')!;
+    priceInput.value = precoDigitado;
+    priceInput.dispatchEvent(new Event('input'));
+    modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/operacoes/previa' });
+    expect(request.request.body).toMatchObject({ tipo, quantidade: 1, precoUnitario: '41.87' });
+    request.flush(preview({ quantidadeAnterior: 2, precoMedioAnterior: 29.5, custoAnterior: 59,
+      valorBruto: 41.87, custos: 0, valorTotal: 41.87, quantidadeProjetada,
+      precoMedioProjetado: custoProjetado / quantidadeProjetada, custoProjetado, resultadoRealizadoProjetado: resultado }));
+    fixture.detectChanges();
+
+    const priceLabel = Array.from(modal.querySelectorAll('.review-grid dt')).find(label => label.textContent === 'Preço negociado');
+    expect(priceLabel?.nextElementSibling?.textContent).toBe('R$\u00a041,87');
+    const realizedResult = modal.querySelector('.realized-result p');
+    if (tipo === 'VENDA') {
+      expect(realizedResult?.textContent).toBe('R$\u00a012,37 · Ganho');
+    } else {
+      expect(realizedResult).toBeNull();
+    }
+  });
+
   it('finaliza uma prévia recusada sem deixar o modal em carregamento', () => {
     start(); fixture.componentInstance.openCreate();
     fixture.componentInstance.form.patchValue({ assetId: 1, brokerId: 7, quantity: 2, unitPrice: '12.50' });
