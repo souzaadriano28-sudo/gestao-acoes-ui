@@ -43,6 +43,7 @@ export class OperacoesComponent implements OnInit, OnDestroy {
   get history(): OperationDTO[] | undefined { return stateData(this.operationsFacade.state()); }
   get selectedAsset(): Acao | undefined { return this.assets.find(item => item.id === Number(this.form.controls.assetId.value)); }
   get selectedBroker(): Corretora | undefined { return this.brokers.find(item => item.id === Number(this.form.controls.brokerId.value)); }
+  get reviewUnitPrice() { return this.money(decimalPayload(this.form.controls.unitPrice.value), this.preview?.moeda); }
   get activeFilterCount(): number { return Object.values(this.filters.getRawValue()).filter(Boolean).length; }
   get formTitle(): string { return this.editing ? 'Editar registro' : 'Registrar operação'; }
   operationDateTime(value: string | null): string { return formatDateTime(value).text.replace(',', ''); }
